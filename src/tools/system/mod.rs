@@ -1,6 +1,6 @@
 use std::{mem::zeroed, os::fd::RawFd};
 
-use libc::{TIOCGWINSZ, ioctl, winsize};
+use libc::{TIOCGWINSZ, getegid, geteuid, getgid, getuid, ioctl, winsize};
 
 use crate::error::{AthenaError, AthenaResult};
 
@@ -16,11 +16,6 @@ use crate::error::{AthenaError, AthenaResult};
 ///
 /// Using `libc::ioctl` to get the terminal size from the linux kernel is inherently unsafe
 /// OS errors are handled using `std::io::Error::last_os_error`
-///
-/// # Note
-///
-/// Code taken from `Talos` https://github.com/Xqhare/talos/blob/728c983f622b16945e0f0316bf386b523ac6383d/src/backend/sys/unix/mod.rs
-/// If any bug is found / fixed also fix it in `Talos`
 pub fn terminal_size(fd_stdout: RawFd) -> AthenaResult<(u16, u16)> {
     unsafe {
         let mut winsize: winsize = zeroed();
@@ -29,4 +24,45 @@ pub fn terminal_size(fd_stdout: RawFd) -> AthenaResult<(u16, u16)> {
         }
         Ok((winsize.ws_row, winsize.ws_col))
     }
+}
+
+/// Returns the real user ID of the calling process from the linux kernel.
+///
+/// Wraps the `libc::getuid()` function.
+///
+/// # Safety
+///
+/// To quote the man-page: "These functions are always successful and never modify `errno`."
+pub fn get_uid() -> u32 {
+    unsafe { getuid() }
+}
+/// Returns the effective user ID of the calling process from the linux kernel.
+///
+/// Wraps the `libc::geteuid()` function.
+///
+/// # Safety
+///
+/// To quote the man-page: "These functions are always successful and never modify `errno`."
+pub fn get_e_uid() -> u32 {
+    unsafe { geteuid() }
+}
+/// Returns the real group ID of the calling process from the linux kernel.
+///
+/// Wraps the `libc::getgid()` function.
+///
+/// # Safety
+///
+/// To quote the man-page: "These functions are always successful and never modify `errno`."
+pub fn get_gid() -> u32 {
+    unsafe { getgid() }
+}
+/// Returns the effective group ID of the calling process from the linux kernel.
+///
+/// Wraps the `libc::getegid()` function.
+///
+/// # Safety
+///
+/// To quote the man-page: "These functions are always successful and never modify `errno`."
+pub fn get_e_gid() -> u32 {
+    unsafe { getegid() }
 }
