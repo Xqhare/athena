@@ -49,6 +49,7 @@ Low-level system interactions and fundamental algorithms.
 - **Generic Traits**: Custom `Signed` and `Unsigned` traits to facilitate generic numeric operations across different bit-widths.
 - **`RngApi`**: A unified interface for random number generation, for my libraries [fortuna](https://github.com/xqhare/fortuna) and [tyche](https://github.com/xqhare/tyche).
 - **`SlotMap`**: A custom implementation of the slot map data structure for efficient memory management.
+- **`TextLayouter`**: A width-aware, Unicode grapheme-safe text layout builder with indentation, separators, and nested lists.
 
 ### 4. Ecosystem Integration (via `Aequa`)
 
@@ -90,6 +91,7 @@ Athena uses feature gates to keep the library lean. Only the utilities you need 
 - `process`: Enables UNIX-specific process utilities.
 - `sorting`: Enables sorting algorithms (e.g., Kahn's Topological Sort).
 - `slot_map`: Enables the generational `SlotMap` data structure.
+- `text_layouter`: Enables the width-aware `TextLayouter` and `ListBuilder` utilities.
 
 ## Usage Examples
 

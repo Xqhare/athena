@@ -6,15 +6,6 @@ edition = "2024"
 [package.metadata.docs.rs]
 all-features = true
 
-[[bin]]
-name = "bench"
-path = "src/bin/bench.rs"
-
-[dependencies]
-aequa = { git = "https://github.com/xqhare/aequa" }
-libc = "0.2.183"
-nemesis = { git = "https://github.com/xqhare/nemesis" }
-
 [features]
 bit_flags = ["numeric_traits"]
 byte_bit = ["numeric_traits"]
@@ -27,4 +18,15 @@ rng_api = []
 slot_map = []
 sorting = []
 system = []
+text_layouter = []
 traits = ["numeric_traits", "rng_api"]
+
+[[bin]]
+name = "bench"
+path = "src/bin/bench.rs"
+
+[dependencies]
+aequa = { git = "https://github.com/xqhare/aequa" }
+libc = "0.2.183"
+nemesis = { git = "https://github.com/xqhare/nemesis" }
+thoth = { git = "https://github.com/xqhare/thoth" }

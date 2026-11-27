@@ -31,11 +31,18 @@ mod tools;
     feature = "numeric_traits",
     feature = "sorting",
     feature = "rng_api",
+    feature = "text_layouter",
     feature = "slot_map",
 ))]
 mod utils;
 
 // Reexports for convenience
+
+/// A width-aware, Unicode grapheme-safe text layout builder.
+#[cfg(any(doc, feature = "text_layouter"))]
+pub mod text_layouter {
+    pub use crate::utils::text_layouter::{ListBuilder, TextLayouter, bullet_chars};
+}
 
 /// Process utilities for UNIX systems, including priority and scheduling management.
 #[cfg(any(doc, feature = "process"))]

@@ -7,6 +7,7 @@
 //! - Dependency resolution and sorting algorithms (`sorting`)
 //! - Unified numeric and RNG traits (`traits`)
 //! - Generational arena / slot map (`slot_map`)
+//! - Width-aware, Unicode grapheme-safe text layout builder (`text_layouter`)
 
 #[cfg(any(doc, feature = "checksum"))]
 pub mod checksum;
@@ -16,6 +17,8 @@ pub mod compression;
 pub mod slot_map;
 #[cfg(any(doc, feature = "sorting"))]
 pub mod sorting;
+#[cfg(any(doc, feature = "text_layouter"))]
+pub mod text_layouter;
 #[cfg(any(
     doc,
     feature = "traits",
