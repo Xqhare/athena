@@ -1,9 +1,9 @@
 //! Width-aware, Unicode grapheme-safe text layout builder.
 //!
 //! This module provides [`TextLayouter`] and [`ListBuilder`] for assembling
-//! structured text (lines, paragraphs, indented blocks, horizontal separators,
-//! and nested bulleted lists) and wrapping it at render time to arbitrary
-//! column widths.
+//! structured text (lines, paragraphs, Markdown headers, indented blocks,
+//! horizontal separators, and nested bulleted lists) and wrapping it at render
+//! time to arbitrary column widths.
 
 use nemesis::NemesisError;
 use thoth::Thoth;
@@ -11,6 +11,7 @@ use thoth::Thoth;
 use crate::utils::text_layouter::bullet_chars::ascii::MINUS;
 
 const DEFAULT_SPACES_PER_TAB: u8 = 4;
+const DEFAULT_HEADER_DEPTH: u8 = 1;
 
 /// Popular characters to use as bullets in lists, ready for use with [`ListBuilder::set_symbol`].
 ///
@@ -83,6 +84,11 @@ enum LayoutNode {
         ch: char,
         indent: u8,
     },
+    Header {
+        text: String,
+        depth: u8,
+        indent: u8,
+    },
 }
 
 struct LinePrefix<'a> {
@@ -90,10 +96,17 @@ struct LinePrefix<'a> {
     width: usize,
 }
 
+struct RenderCtx<'a> {
+    out: String,
+    col: usize,
+    max_width: usize,
+    thoth: &'a Thoth,
+}
+
 /// A width-aware, Unicode grapheme-safe text layout builder.
 ///
-/// `TextLayouter` stores semantic layout nodes (text, line breaks, separators,
-/// and list items) and performs word wrapping at render time via
+/// `TextLayouter` stores semantic layout nodes (text, line breaks, headers,
+/// separators, and list items) and performs word wrapping at render time via
 /// [`TextLayouter::render`] or [`TextLayouter::render_at`]. Because wrapping is
 /// deferred until rendering, a single layout can be rendered cleanly at
 /// multiple target widths.
@@ -103,6 +116,7 @@ struct LinePrefix<'a> {
 /// - **Spaces per tab stop**: `4` (configurable via [`TextLayouter::set_spaces_per_tab`])
 /// - **Separator character**: `'-'` (configurable via [`TextLayouter::set_separator`])
 /// - **Indentation level**: `0`
+/// - **Header depth**: `1` (configurable via [`TextLayouter::set_header_depth`])
 /// - **List bullet symbol**: `'-'` (configurable per list via [`ListBuilder::set_symbol`])
 ///
 /// # Examples
@@ -131,13 +145,15 @@ pub struct TextLayouter {
     spaces_per_tab: u8,
     separator: char,
     current_indent: u8,
+    current_header_depth: u8,
 }
 
 impl TextLayouter {
     /// Creates a new [`TextLayouter`] with the given default maximum line width.
     ///
     /// Uses default settings of `4` spaces per indentation level, `'-'` as the
-    /// default separator character, and an initial indentation level of `0`.
+    /// default separator character, an initial indentation level of `0`, and an
+    /// initial header depth of `1`.
     ///
     /// # Arguments
     ///
@@ -163,6 +179,7 @@ impl TextLayouter {
             spaces_per_tab: DEFAULT_SPACES_PER_TAB,
             separator: MINUS,
             current_indent: 0,
+            current_header_depth: DEFAULT_HEADER_DEPTH,
         }
     }
 
@@ -270,7 +287,8 @@ impl TextLayouter {
         self
     }
 
-    /// Clears all layout nodes and resets indentation back to `0`.
+    /// Clears all layout nodes and resets indentation back to `0` and header depth
+    /// back to `1`.
     ///
     /// Preserves configuration (`max_width`, `spaces_per_tab`, `separator`) and
     /// previously allocated node capacity so the layouter can be reused.
@@ -290,6 +308,7 @@ impl TextLayouter {
     pub fn clear(&mut self) -> &mut Self {
         self.nodes.clear();
         self.current_indent = 0;
+        self.current_header_depth = DEFAULT_HEADER_DEPTH;
         self
     }
 
@@ -588,6 +607,158 @@ impl TextLayouter {
         self
     }
 
+    /// Sets the active Markdown header depth for subsequent [`TextLayouter::header`]
+    /// and [`TextLayouter::headed`] calls (default: `1`).
+    ///
+    /// Depths are 1-based (`1` emits `#`, `2` emits `##`, and so on). Passing `0`
+    /// clamps silently to `1`. Depths are allowed up to `u8::MAX`, though depths
+    /// above `6` exceed standard Markdown heading levels (`h1`–`h6`) and will break
+    /// standard Markdown heading rendering.
+    ///
+    /// # Arguments
+    ///
+    /// - `depth`: The new active header depth (clamped to at least `1`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athena::text_layouter::TextLayouter;
+    /// use thoth::Thoth;
+    ///
+    /// let thoth = Thoth::new().unwrap();
+    /// let mut layout = TextLayouter::new(30);
+    /// layout
+    ///     .set_header_depth(2)
+    ///     .headed("Section", |b| {
+    ///         b.header("Subsection");
+    ///     });
+    ///
+    /// assert_eq!(
+    ///     layout.render(&thoth).unwrap(),
+    ///     "## Section\n### Subsection\n"
+    /// );
+    /// ```
+    pub fn set_header_depth(&mut self, depth: u8) -> &mut Self {
+        self.current_header_depth = depth.max(1);
+        self
+    }
+
+    /// Emits a block-aligned Markdown header at the active header depth.
+    ///
+    /// Starts on a fresh line if called mid-line, indents to the current level,
+    /// prefixes the text with `#` repeated for the active header depth followed by
+    /// a space, wraps long lines with a hanging indent, and ends with a single newline.
+    ///
+    /// Note that depths above `6` are permitted up to `u8::MAX`, but exceed standard
+    /// Markdown heading levels (`h1`–`h6`) and will break standard Markdown heading
+    /// rendering.
+    ///
+    /// # Arguments
+    ///
+    /// - `text`: The header text.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athena::text_layouter::TextLayouter;
+    /// use thoth::Thoth;
+    ///
+    /// let thoth = Thoth::new().unwrap();
+    /// let mut layout = TextLayouter::new(24);
+    /// layout.header("Overview").line("Body text");
+    ///
+    /// assert_eq!(
+    ///     layout.render(&thoth).unwrap(),
+    ///     "# Overview\nBody text\n"
+    /// );
+    /// ```
+    pub fn header(&mut self, text: impl AsRef<str>) -> &mut Self {
+        let depth = self.current_header_depth;
+        self.header_with_depth(text, depth)
+    }
+
+    /// Emits a block-aligned Markdown header at an explicit depth without modifying
+    /// the active header depth.
+    ///
+    /// Depths are 1-based (`1` emits `#`, `2` emits `##`, and so on). Passing `0`
+    /// clamps silently to `1`. Depths above `6` are permitted up to `u8::MAX`, but
+    /// exceed standard Markdown heading levels (`h1`–`h6`) and will break standard
+    /// Markdown heading rendering.
+    ///
+    /// # Arguments
+    ///
+    /// - `text`: The header text.
+    /// - `depth`: The header depth (clamped to at least `1`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athena::text_layouter::TextLayouter;
+    /// use thoth::Thoth;
+    ///
+    /// let thoth = Thoth::new().unwrap();
+    /// let mut layout = TextLayouter::new(24);
+    /// layout
+    ///     .header_with_depth("Details", 2)
+    ///     .header("Top Level");
+    ///
+    /// assert_eq!(
+    ///     layout.render(&thoth).unwrap(),
+    ///     "## Details\n# Top Level\n"
+    /// );
+    /// ```
+    pub fn header_with_depth(&mut self, text: impl AsRef<str>, depth: u8) -> &mut Self {
+        self.nodes.push(LayoutNode::Header {
+            text: text.as_ref().to_string(),
+            depth: depth.max(1),
+            indent: self.current_indent,
+        });
+        self
+    }
+
+    /// Emits a header at the active depth and runs `f` with the header depth increased
+    /// by one (saturating at `u8::MAX`), then restores the previous depth.
+    ///
+    /// Does not modify the active indentation level; compose with
+    /// [`TextLayouter::indented`] inside `f` if indented body content is desired.
+    ///
+    /// Note that nesting past depth `6` is permitted up to `u8::MAX`, but exceeds
+    /// standard Markdown heading levels (`h1`–`h6`) and will break standard Markdown
+    /// heading rendering.
+    ///
+    /// # Arguments
+    ///
+    /// - `title`: The header text emitted for this section.
+    /// - `f`: A closure receiving `&mut Self` to append section content at the deeper header depth.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athena::text_layouter::TextLayouter;
+    /// use thoth::Thoth;
+    ///
+    /// let thoth = Thoth::new().unwrap();
+    /// let mut layout = TextLayouter::new(30);
+    /// layout.headed("Report", |sec| {
+    ///     sec.line("Summary").headed("Details", |sub| {
+    ///         sub.line("All checks passed");
+    ///     });
+    /// });
+    ///
+    /// assert_eq!(
+    ///     layout.render(&thoth).unwrap(),
+    ///     "# Report\nSummary\n## Details\nAll checks passed\n"
+    /// );
+    /// ```
+    pub fn headed(&mut self, title: impl AsRef<str>, f: impl FnOnce(&mut Self)) -> &mut Self {
+        let prev_depth = self.current_header_depth;
+        self.header_with_depth(title, prev_depth);
+        self.current_header_depth = prev_depth.saturating_add(1);
+        f(self);
+        self.current_header_depth = prev_depth;
+        self
+    }
+
     /// Renders the layout at its configured default `max_width`.
     ///
     /// Does not consume or mutate the layouter, so the same document can be
@@ -642,98 +813,96 @@ impl TextLayouter {
     /// assert_eq!(layout.render_at(20, &thoth).unwrap(), "Hello world");
     /// ```
     pub fn render_at(&self, max_width: u16, thoth: &Thoth) -> Result<String, NemesisError> {
-        let max_width = usize::from(max_width);
-        let mut out = String::new();
-        let mut col = 0usize;
+        let mut ctx = RenderCtx {
+            out: String::new(),
+            col: 0,
+            max_width: usize::from(max_width),
+            thoth,
+        };
 
         for node in &self.nodes {
             match node {
                 LayoutNode::Text { text, indent } => {
-                    self.render_text(&mut out, &mut col, text, *indent, max_width, thoth)?;
+                    self.render_text(&mut ctx, text, *indent)?;
                 }
                 LayoutNode::ListItem {
                     symbol,
                     text,
                     indent,
                 } => {
-                    self.render_list_item(
-                        &mut out, &mut col, *symbol, text, *indent, max_width, thoth,
-                    )?;
+                    self.render_list_item(&mut ctx, *symbol, text, *indent)?;
                 }
                 LayoutNode::Newline => {
-                    out.push('\n');
-                    col = 0;
+                    ctx.out.push('\n');
+                    ctx.col = 0;
                 }
                 LayoutNode::BlankLine => {
-                    if col > 0 {
-                        out.push_str("\n\n");
+                    if ctx.col > 0 {
+                        ctx.out.push_str("\n\n");
                     } else {
-                        out.push('\n');
+                        ctx.out.push('\n');
                     }
-                    col = 0;
+                    ctx.col = 0;
                 }
                 LayoutNode::Separator { ch, indent } => {
-                    self.render_separator(&mut out, &mut col, *ch, *indent, max_width);
+                    self.render_separator(&mut ctx, *ch, *indent);
+                }
+                LayoutNode::Header {
+                    text,
+                    depth,
+                    indent,
+                } => {
+                    self.render_header(&mut ctx, *depth, text, *indent)?;
                 }
             }
         }
 
-        Ok(out)
+        Ok(ctx.out)
     }
 
     fn indent_len(&self, indent: u8) -> usize {
         usize::from(indent) * usize::from(self.spaces_per_tab)
     }
 
-    fn render_separator(
-        &self,
-        out: &mut String,
-        col: &mut usize,
-        ch: char,
-        indent: u8,
-        max_width: usize,
-    ) {
-        if *col > 0 {
-            out.push('\n');
-            *col = 0;
+    fn render_separator(&self, ctx: &mut RenderCtx<'_>, ch: char, indent: u8) {
+        if ctx.col > 0 {
+            ctx.out.push('\n');
+            ctx.col = 0;
         }
         let indent_len = self.indent_len(indent);
         for _ in 0..indent_len {
-            out.push(' ');
+            ctx.out.push(' ');
         }
-        let repeat_count = max_width.saturating_sub(indent_len).max(1);
+        let repeat_count = ctx.max_width.saturating_sub(indent_len).max(1);
         let mut buf = [0u8; 4];
         let ch_str = ch.encode_utf8(&mut buf);
         for _ in 0..repeat_count {
-            out.push_str(ch_str);
+            ctx.out.push_str(ch_str);
         }
-        out.push('\n');
-        *col = 0;
+        ctx.out.push('\n');
+        ctx.col = 0;
     }
 
     fn render_text(
         &self,
-        out: &mut String,
-        col: &mut usize,
+        ctx: &mut RenderCtx<'_>,
         text: &str,
         indent: u8,
-        max_width: usize,
-        thoth: &Thoth,
     ) -> Result<(), NemesisError> {
         let indent_len = self.indent_len(indent);
         let indent_spaces = " ".repeat(indent_len);
 
         for (idx, raw_line) in text.split('\n').enumerate() {
             if idx > 0 {
-                out.push('\n');
-                *col = 0;
+                ctx.out.push('\n');
+                ctx.col = 0;
             }
             let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
             if line.is_empty() {
                 continue;
             }
 
-            let first_prefix = if *col == 0 {
+            let first_prefix = if ctx.col == 0 {
                 LinePrefix {
                     text: &indent_spaces,
                     width: indent_len,
@@ -746,15 +915,7 @@ impl TextLayouter {
                 width: indent_len,
             };
 
-            self.write_wrapped_line(
-                out,
-                col,
-                line,
-                &first_prefix,
-                &cont_prefix,
-                max_width,
-                thoth,
-            )?;
+            ctx.write_wrapped_line(line, &first_prefix, &cont_prefix)?;
         }
 
         Ok(())
@@ -762,30 +923,57 @@ impl TextLayouter {
 
     fn render_list_item(
         &self,
-        out: &mut String,
-        col: &mut usize,
+        ctx: &mut RenderCtx<'_>,
         symbol: char,
         text: &str,
         indent: u8,
-        max_width: usize,
-        thoth: &Thoth,
     ) -> Result<(), NemesisError> {
-        if *col > 0 {
-            out.push('\n');
-            *col = 0;
+        let mut buf = [0u8; 4];
+        let marker = LinePrefix {
+            text: symbol.encode_utf8(&mut buf),
+            width: 1,
+        };
+        self.render_prefixed_block(ctx, &marker, text, indent)
+    }
+
+    fn render_header(
+        &self,
+        ctx: &mut RenderCtx<'_>,
+        depth: u8,
+        text: &str,
+        indent: u8,
+    ) -> Result<(), NemesisError> {
+        let hashes = "#".repeat(usize::from(depth.max(1)));
+        let marker = LinePrefix {
+            text: &hashes,
+            width: hashes.len(),
+        };
+        self.render_prefixed_block(ctx, &marker, text, indent)
+    }
+
+    fn render_prefixed_block(
+        &self,
+        ctx: &mut RenderCtx<'_>,
+        marker: &LinePrefix<'_>,
+        text: &str,
+        indent: u8,
+    ) -> Result<(), NemesisError> {
+        if ctx.col > 0 {
+            ctx.out.push('\n');
+            ctx.col = 0;
         }
 
         let indent_len = self.indent_len(indent);
         let indent_spaces = " ".repeat(indent_len);
-        let first_prefix_str = format!("{indent_spaces}{symbol} ");
-        let cont_prefix_str = " ".repeat(indent_len + 2);
-        let prefix_width = indent_len + 2;
+        let first_prefix_str = format!("{indent_spaces}{} ", marker.text);
+        let prefix_width = indent_len + marker.width + 1;
+        let cont_prefix_str = " ".repeat(prefix_width);
 
         if text.is_empty() {
-            out.push_str(&indent_spaces);
-            out.push(symbol);
-            out.push('\n');
-            *col = 0;
+            ctx.out.push_str(&indent_spaces);
+            ctx.out.push_str(marker.text);
+            ctx.out.push('\n');
+            ctx.col = 0;
             return Ok(());
         }
 
@@ -796,15 +984,15 @@ impl TextLayouter {
 
         for (idx, raw_line) in text.split('\n').enumerate() {
             if idx > 0 {
-                out.push('\n');
-                *col = 0;
+                ctx.out.push('\n');
+                ctx.col = 0;
             }
             let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
             if line.is_empty() {
                 if idx == 0 {
-                    out.push_str(&indent_spaces);
-                    out.push(symbol);
-                    *col = indent_len + 1;
+                    ctx.out.push_str(&indent_spaces);
+                    ctx.out.push_str(marker.text);
+                    ctx.col = indent_len + marker.width;
                 }
                 continue;
             }
@@ -821,45 +1009,35 @@ impl TextLayouter {
                 }
             };
 
-            self.write_wrapped_line(
-                out,
-                col,
-                line,
-                &first_prefix,
-                &cont_prefix,
-                max_width,
-                thoth,
-            )?;
+            ctx.write_wrapped_line(line, &first_prefix, &cont_prefix)?;
         }
 
-        out.push('\n');
-        *col = 0;
+        ctx.out.push('\n');
+        ctx.col = 0;
         Ok(())
     }
+}
 
+impl RenderCtx<'_> {
     fn write_wrapped_line(
-        &self,
-        out: &mut String,
-        col: &mut usize,
+        &mut self,
         line: &str,
         first_prefix: &LinePrefix<'_>,
         cont_prefix: &LinePrefix<'_>,
-        max_width: usize,
-        thoth: &Thoth,
     ) -> Result<(), NemesisError> {
         // Fast path: Assume ASCII
-        if line.is_ascii() && *col + first_prefix.width + line.len() <= max_width {
-            out.push_str(first_prefix.text);
-            out.push_str(line);
-            *col += first_prefix.width + line.len();
+        if line.is_ascii() && self.col + first_prefix.width + line.len() <= self.max_width {
+            self.out.push_str(first_prefix.text);
+            self.out.push_str(line);
+            self.col += first_prefix.width + line.len();
             return Ok(());
         }
 
-        let graphemes = thoth.segment(line)?;
-        if *col + first_prefix.width + graphemes.len() <= max_width {
-            out.push_str(first_prefix.text);
-            out.push_str(line);
-            *col += first_prefix.width + graphemes.len();
+        let graphemes = self.thoth.segment(line)?;
+        if self.col + first_prefix.width + graphemes.len() <= self.max_width {
+            self.out.push_str(first_prefix.text);
+            self.out.push_str(line);
+            self.col += first_prefix.width + graphemes.len();
             return Ok(());
         }
 
@@ -872,11 +1050,11 @@ impl TextLayouter {
                 cont_prefix
             };
             let remaining = graphemes.len() - cursor;
-            let used = *col + prefix.width;
+            let used = self.col + prefix.width;
 
-            if used >= max_width && *col > 0 {
-                out.push('\n');
-                *col = 0;
+            if used >= self.max_width && self.col > 0 {
+                self.out.push('\n');
+                self.col = 0;
                 is_first_chunk = false;
                 if is_whitespace(&graphemes[cursor]) {
                     cursor += 1;
@@ -886,14 +1064,14 @@ impl TextLayouter {
 
             // Always allow at least 1 grapheme on a fresh line to prevent infinite loops
             // when indent_len >= max_width or max_width == 0
-            let avail = max_width.saturating_sub(used).max(1);
+            let avail = self.max_width.saturating_sub(used).max(1);
 
             if remaining <= avail {
-                out.push_str(prefix.text);
+                self.out.push_str(prefix.text);
                 for g in &graphemes[cursor..] {
-                    out.push_str(g);
+                    self.out.push_str(g);
                 }
-                *col += prefix.width + remaining;
+                self.col += prefix.width + remaining;
                 break;
             }
 
@@ -905,33 +1083,33 @@ impl TextLayouter {
 
             match break_offset {
                 Some(ws) if ws > 0 => {
-                    out.push_str(prefix.text);
+                    self.out.push_str(prefix.text);
                     for g in &graphemes[cursor..cursor + ws] {
-                        out.push_str(g);
+                        self.out.push_str(g);
                     }
-                    out.push('\n');
-                    *col = 0;
+                    self.out.push('\n');
+                    self.col = 0;
                     is_first_chunk = false;
                     cursor += ws + 1;
                 }
-                Some(0) if *col > 0 => {
-                    out.push('\n');
-                    *col = 0;
+                Some(0) if self.col > 0 => {
+                    self.out.push('\n');
+                    self.col = 0;
                     is_first_chunk = false;
                     cursor += 1;
                 }
-                None if *col > 0 => {
-                    out.push('\n');
-                    *col = 0;
+                None if self.col > 0 => {
+                    self.out.push('\n');
+                    self.col = 0;
                     is_first_chunk = false;
                 }
                 _ => {
-                    out.push_str(prefix.text);
+                    self.out.push_str(prefix.text);
                     for g in &graphemes[cursor..cursor + avail] {
-                        out.push_str(g);
+                        self.out.push_str(g);
                     }
-                    out.push('\n');
-                    *col = 0;
+                    self.out.push('\n');
+                    self.col = 0;
                     is_first_chunk = false;
                     cursor += avail;
                 }
@@ -1282,5 +1460,138 @@ mod tests {
         // Multi-byte UTF-8 / grapheme width (each accented char is 1 grapheme, 2 bytes)
         layout.clear().set_max_width(5).push("ééééé");
         assert_eq!(layout.render(&thoth).unwrap(), "ééééé");
+    }
+
+    #[test]
+    fn header_and_nested_headed_sections() {
+        let thoth = Thoth::new().unwrap();
+        let mut layout = TextLayouter::new(40);
+        layout
+            .header("Document")
+            .push("Mid-line")
+            .headed("Section A", |sec| {
+                sec.line("Intro")
+                    .header("Inline Sub")
+                    .headed("Subsection A.1", |sub| {
+                        sub.line("Detail").header("Deep Note");
+                    })
+                    .line("Back in Section A");
+            })
+            .header("Footer");
+
+        assert_eq!(
+            layout.render(&thoth).unwrap(),
+            concat!(
+                "# Document\n",
+                "Mid-line\n",
+                "# Section A\n",
+                "Intro\n",
+                "## Inline Sub\n",
+                "## Subsection A.1\n",
+                "Detail\n",
+                "### Deep Note\n",
+                "Back in Section A\n",
+                "# Footer\n",
+            )
+        );
+    }
+
+    #[test]
+    fn header_with_depth_baseline_clamping_saturation_and_clear() {
+        let thoth = Thoth::new().unwrap();
+        let mut layout = TextLayouter::new(40);
+        layout
+            .header_with_depth("Zero clamps", 0)
+            .header_with_depth("Manual two", 2)
+            .header("Still one")
+            .header_with_depth("Seven hashes", 7)
+            .set_header_depth(0)
+            .header("Clamped baseline")
+            .set_header_depth(2)
+            .headed("Starts at two", |sec| {
+                sec.header("Nested three")
+                    .set_header_depth(5)
+                    .header("Scoped five");
+            })
+            .header("Restored to two");
+
+        assert_eq!(
+            layout.render(&thoth).unwrap(),
+            concat!(
+                "# Zero clamps\n",
+                "## Manual two\n",
+                "# Still one\n",
+                "####### Seven hashes\n",
+                "# Clamped baseline\n",
+                "## Starts at two\n",
+                "### Nested three\n",
+                "##### Scoped five\n",
+                "## Restored to two\n",
+            )
+        );
+
+        // clear() resets header depth back to 1
+        layout.clear().header("Fresh");
+        assert_eq!(layout.render(&thoth).unwrap(), "# Fresh\n");
+
+        // u8::MAX saturates inside headed() and restores u8::MAX on exit
+        layout.clear().set_header_depth(u8::MAX).headed("Max", |sec| {
+            sec.header("Still max");
+        });
+        layout.header("Restored max");
+        let max_hashes = "#".repeat(usize::from(u8::MAX));
+        assert_eq!(
+            layout.render_at(u16::MAX, &thoth).unwrap(),
+            format!("{max_hashes} Max\n{max_hashes} Still max\n{max_hashes} Restored max\n")
+        );
+    }
+
+    #[test]
+    fn header_indentation_wrapping_and_edge_cases() {
+        let thoth = Thoth::new().unwrap();
+        let mut layout = TextLayouter::new(18);
+        layout
+            .set_spaces_per_tab(2)
+            .header_with_depth("A very long header title", 2)
+            .indented(|b| {
+                b.header("Indented header text");
+            });
+
+        assert_eq!(
+            layout.render(&thoth).unwrap(),
+            concat!(
+                "## A very long\n",
+                "   header title\n",
+                "  # Indented\n",
+                "    header text\n",
+            )
+        );
+
+        assert_eq!(
+            layout.render_at(40, &thoth).unwrap(),
+            concat!(
+                "## A very long header title\n",
+                "  # Indented header text\n",
+            )
+        );
+
+        // Empty text, embedded CRLF/LF, and empty leading line
+        layout
+            .clear()
+            .header_with_depth("", 2)
+            .header("Line 1\r\nLine 2")
+            .header_with_depth("\nSub", 2);
+        assert_eq!(
+            layout.render_at(30, &thoth).unwrap(),
+            "##\n# Line 1\n  Line 2\n##\n   Sub\n"
+        );
+
+        // Multi-byte UTF-8 graphemes and narrow/zero width termination
+        layout.clear().header_with_depth("ééé", 2);
+        assert_eq!(layout.render_at(6, &thoth).unwrap(), "## ééé\n");
+
+        layout.clear().header_with_depth("ab", 2);
+        assert_eq!(layout.render_at(3, &thoth).unwrap(), "## a\n   b\n");
+        assert_eq!(layout.render_at(0, &thoth).unwrap(), "## a\n   b\n");
     }
 }
