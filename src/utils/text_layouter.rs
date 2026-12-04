@@ -787,6 +787,43 @@ impl TextLayouter {
     pub fn render(&self, thoth: &Thoth) -> Result<String, NemesisError> {
         self.render_at(self.max_width, thoth)
     }
+    /// Renders the layout at its configured default `max_width`.
+    ///
+    /// Expects all text nodes to be valid UTF. Panics otherwise.
+    ///
+    /// Does not consume or mutate the layouter, so the same document can be
+    /// rendered repeatedly.
+    ///
+    /// # Note
+    ///
+    /// This is a convenience function if all content is known to be valid UTF.
+    /// It replaces `layouter.render(&thoth).expect("Valid UTF")` in your code, while behaving the
+    /// exact same.
+    ///
+    /// # Arguments
+    ///
+    /// - `thoth`: A [`Thoth`] instance used for Unicode grapheme segmentation.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`Thoth`] fails to segment any text node.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use athena::text_layouter::TextLayouter;
+    /// use thoth::Thoth;
+    ///
+    /// let thoth = Thoth::new().unwrap();
+    /// let mut layout = TextLayouter::new(10);
+    /// layout.push("Hello world");
+    ///
+    /// assert_eq!(layout.render_with_valid_utf(&thoth), "Hello\nworld");
+    /// ```
+    pub fn render_with_valid_utf(&self, thoth: &Thoth) -> String {
+        self.render_at(self.max_width, thoth)
+            .expect("Expecting valid UTF!")
+    }
 
     /// Renders the layout wrapped to `max_width` columns without changing the stored default width.
     ///
@@ -1535,9 +1572,12 @@ mod tests {
         assert_eq!(layout.render(&thoth).unwrap(), "# Fresh\n");
 
         // u8::MAX saturates inside headed() and restores u8::MAX on exit
-        layout.clear().set_header_depth(u8::MAX).headed("Max", |sec| {
-            sec.header("Still max");
-        });
+        layout
+            .clear()
+            .set_header_depth(u8::MAX)
+            .headed("Max", |sec| {
+                sec.header("Still max");
+            });
         layout.header("Restored max");
         let max_hashes = "#".repeat(usize::from(u8::MAX));
         assert_eq!(
