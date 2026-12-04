@@ -123,6 +123,7 @@ pub mod slot_map {
 }
 
 // Ecosystem Reexports
+pub use aequa::XffSerde;
 pub use aequa::value::*;
 pub use aequa::{tvec_to_xff_value, xff};
 
