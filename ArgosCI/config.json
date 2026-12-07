@@ -15,9 +15,7 @@
   "format": {
   },
   "update": {
-    "args": ["--all-features"]
   },
   "license": {
-    "args": ["--all-features"]
   }
 }
