@@ -1,5 +1,4 @@
 {
-  "all": true,
   "requires": ["aequa", "nemesis"],
   "test": {
     "args": ["--all-features", "--", "--test-threads=1"]
@@ -11,6 +10,15 @@
     "args": ["--all-features"]
   },
   "doc-test": {
+    "args": ["--all-features"]
+  },
+  "format": {
+    "args": ["--all-features"]
+  },
+  "update": {
+    "args": ["--all-features"]
+  },
+  "license": {
     "args": ["--all-features"]
   }
 }
