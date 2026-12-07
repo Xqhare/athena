@@ -54,7 +54,6 @@ pub fn serialize_leb128_signed_v3(value: i64) -> Vec<u8> {
     buf[..len].to_vec()
 }
 
-
 /// Deserializes a signed integer using the XFF v3 custom LEB128 encoding.
 pub fn deserialize_leb128_signed_v3(data: &[u8]) -> AthenaResult<(i64, u8)> {
     if data.is_empty() {
@@ -238,7 +237,7 @@ mod tests {
         let len = serialize_leb128_signed_v3_buf(-64, &mut buf).unwrap();
         // continuation bit 0 | sign bit 1 | 0 value (abs_val for -64 is 64; 64 >> 6 is 1; so first byte is (0 & 0x3F) | 0x40 = 0x40. Since remainder is > 0, it also has continuation bit 0x80. So first byte is 0xC0. The next byte is (1 & 0x7F) = 1. So we get [0xC0, 0x01].
         assert_eq!(&buf[..len], &[0xC0, 0x01]);
-        
+
         let too_small = serialize_leb128_signed_v3_buf(-64, &mut buf[..0]);
         assert!(too_small.is_none());
 

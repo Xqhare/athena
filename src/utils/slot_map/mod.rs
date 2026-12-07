@@ -34,6 +34,7 @@ impl SlotMapIndex {
     /// Using it will not do anything and be silently ignored.
     ///
     /// Actual [`SlotMapIndex`]es are created by [`SlotMap::insert`].
+    #[must_use]
     pub fn new_dummy() -> Self {
         Self {
             index: 0,

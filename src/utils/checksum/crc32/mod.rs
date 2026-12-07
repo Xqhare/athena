@@ -39,7 +39,7 @@ pub fn crc32(data: &[u8]) -> u32 {
     for chunk in chunks {
         let bytes: [u8; 8] = chunk.try_into().unwrap();
         let term = crc ^ u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-        
+
         crc = CRC32_SLICE8_TABLE[7][(term & 0xff) as usize]
             ^ CRC32_SLICE8_TABLE[6][((term >> 8) & 0xff) as usize]
             ^ CRC32_SLICE8_TABLE[5][((term >> 16) & 0xff) as usize]
@@ -117,13 +117,13 @@ pub const fn generate_crc32_lookuptable() -> Crc32Table {
 pub const fn generate_crc32_slice8_table() -> Crc32Slice8Table {
     let mut slice8_table = [[0u32; 256]; 8];
     let base_table = generate_crc32_lookuptable();
-    
+
     let mut n = 0;
     while n < 256 {
         slice8_table[0][n] = base_table[n];
         n += 1;
     }
-    
+
     let mut i = 1;
     while i < 8 {
         let mut j = 0;
@@ -134,7 +134,7 @@ pub const fn generate_crc32_slice8_table() -> Crc32Slice8Table {
         }
         i += 1;
     }
-    
+
     slice8_table
 }
 
@@ -187,4 +187,3 @@ fn test_crc32_various_sizes() {
         assert_eq!(expected, actual, "Failed for size {}", size);
     }
 }
-

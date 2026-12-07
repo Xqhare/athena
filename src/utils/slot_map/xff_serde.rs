@@ -43,14 +43,14 @@ where
             {
                 let slots = {
                     let mut tmp_slots: Vec<Slot<T>> = Vec::with_capacity(slots_cap);
-                    for slot in slots.iter() {
+                    for slot in slots {
                         tmp_slots.push(Slot::<T>::from_xff(slot)?);
                     }
                     tmp_slots
                 };
                 let free = {
                     let mut tmp_free = Vec::with_capacity(free.len());
-                    for index in free.iter() {
+                    for index in free {
                         if let Some(index) = index.as_number()
                             && let Some(index) = index.into_usize()
                         {

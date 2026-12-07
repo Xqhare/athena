@@ -17,8 +17,8 @@ fn main() {
         sum ^= crc32(&data);
     }
     let duration = start.elapsed();
-    println!("CRC-32 on 1MB (100 iterations) took: {:?}", duration);
-    println!("Checksum value (to prevent optimization): {:x}", sum);
+    println!("CRC-32 on 1MB (100 iterations) took: {duration:?}");
+    println!("Checksum value (to prevent optimization): {sum:x}");
 
     // 2. LEB128 Unsigned single-byte (Fast Path)
     let start = Instant::now();
@@ -29,11 +29,8 @@ fn main() {
         accum ^= val;
     }
     let duration = start.elapsed();
-    println!(
-        "LEB128 Unsigned single-byte deserialize (1M iterations) took: {:?}",
-        duration
-    );
-    println!("Accum value: {}", accum);
+    println!("LEB128 Unsigned single-byte deserialize (1M iterations) took: {duration:?}");
+    println!("Accum value: {accum}");
 
     // 3. LEB128 Signed v3 multi-byte
     let start = Instant::now();
@@ -44,9 +41,6 @@ fn main() {
         accum_v3 ^= val;
     }
     let duration = start.elapsed();
-    println!(
-        "LEB128 Signed V3 multi-byte deserialize (1M iterations) took: {:?}",
-        duration
-    );
-    println!("Accum V3 value: {}", accum_v3);
+    println!("LEB128 Signed V3 multi-byte deserialize (1M iterations) took: {duration:?}");
+    println!("Accum V3 value: {accum_v3}");
 }

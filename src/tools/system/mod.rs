@@ -33,6 +33,7 @@ pub fn terminal_size(fd_stdout: RawFd) -> AthenaResult<(u16, u16)> {
 /// # Safety
 ///
 /// To quote the man-page: "These functions are always successful and never modify `errno`."
+#[must_use]
 pub fn get_uid() -> u32 {
     unsafe { getuid() }
 }
@@ -43,6 +44,7 @@ pub fn get_uid() -> u32 {
 /// # Safety
 ///
 /// To quote the man-page: "These functions are always successful and never modify `errno`."
+#[must_use]
 pub fn get_e_uid() -> u32 {
     unsafe { geteuid() }
 }
@@ -53,6 +55,7 @@ pub fn get_e_uid() -> u32 {
 /// # Safety
 ///
 /// To quote the man-page: "These functions are always successful and never modify `errno`."
+#[must_use]
 pub fn get_gid() -> u32 {
     unsafe { getgid() }
 }
@@ -63,6 +66,7 @@ pub fn get_gid() -> u32 {
 /// # Safety
 ///
 /// To quote the man-page: "These functions are always successful and never modify `errno`."
+#[must_use]
 pub fn get_e_gid() -> u32 {
     unsafe { getegid() }
 }

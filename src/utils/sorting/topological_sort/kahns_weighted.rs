@@ -29,18 +29,18 @@ struct HeapElement<'a> {
 }
 
 // Custom ordering logic for the Max-Heap
-impl<'a> Ord for HeapElement<'a> {
+impl Ord for HeapElement<'_> {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         // First compare by priority (Highest priority comes first, i.e. smaller priority value is higher)
         other
             .priority
             .cmp(&self.priority)
             // If priorities match, fall back to alphabetical order (A before Z)
-            .then_with(|| other.name.cmp(&self.name))
+            .then_with(|| other.name.cmp(self.name))
     }
 }
 
-impl<'a> PartialOrd for HeapElement<'a> {
+impl PartialOrd for HeapElement<'_> {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         Some(self.cmp(other))
     }
@@ -110,7 +110,7 @@ fn topological_sort<'a>(
         .filter(|(_, v)| v.num_parents == 0)
         .map(|(k, v)| HeapElement {
             priority: v.priority,
-            name: *k,
+            name: k,
         })
         .collect();
 

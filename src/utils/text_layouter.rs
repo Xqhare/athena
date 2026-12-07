@@ -172,6 +172,7 @@ impl TextLayouter {
     ///
     /// assert_eq!(layout.render(&thoth).unwrap(), "Hello, world!\n");
     /// ```
+    #[must_use]
     pub fn new(max_width: u16) -> Self {
         Self {
             nodes: Vec::with_capacity(32),
@@ -820,6 +821,7 @@ impl TextLayouter {
     ///
     /// assert_eq!(layout.render_with_valid_utf(&thoth), "Hello\nworld");
     /// ```
+    #[must_use]
     pub fn render_with_valid_utf(&self, thoth: &Thoth) -> String {
         self.render_at(self.max_width, thoth)
             .expect("Expecting valid UTF!")
