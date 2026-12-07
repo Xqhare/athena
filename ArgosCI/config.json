@@ -13,7 +13,6 @@
     "args": ["--all-features"]
   },
   "format": {
-    "args": ["--all-features"]
   },
   "update": {
     "args": ["--all-features"]
