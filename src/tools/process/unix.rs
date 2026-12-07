@@ -35,7 +35,8 @@ pub fn set_scheduler(policy: SchedulerPolicy, priority: i32) -> AthenaResult<()>
     let is_rt = matches!(policy, SchedulerPolicy::Fifo | SchedulerPolicy::RoundRobin);
     let sched_priority = if is_rt { priority } else { 0 };
 
-    let param = libc::sched_param { sched_priority };
+    let mut param: libc::sched_param = unsafe { std::mem::zeroed() };
+    param.sched_priority = sched_priority;
 
     unsafe {
         if libc::sched_setscheduler(0, libc_policy, &raw const param) == -1 {
