@@ -1,5 +1,5 @@
 {
-  "requires": ["aequa", "nemesis"],
+  "requires": ["aequa", "nemesis", "thoth"],
   "test": {
     "args": ["--all-features", "--", "--test-threads=1"]
   },
