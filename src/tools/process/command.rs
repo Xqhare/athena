@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{ffi::OsStr, fmt::Display, path::Path};
 
 use nemesis::NemesisResultExt;
 
@@ -10,17 +10,17 @@ use crate::error::{AthenaError, AthenaResult};
 ///
 /// # Arguments
 /// - command: The command to run. E.g. "docker"
-/// - args: Any arguments to pass
+/// - args: Any arguments to pass. E.g. &["-C", "something"]
 /// - execution_dir: The directory you want the command executed in
 ///
 /// # Returns
 /// A tuple:
 /// - bool: Did the command exit with code 0?
 /// - String: stdout & stderr output combined
-pub fn run_captured(
-    command: &str,
-    args: &[String],
-    execution_dir: &Path,
+pub fn run_captured<S: AsRef<str> + Display, P: AsRef<Path>, O: AsRef<OsStr>>(
+    command: S,
+    args: &[O],
+    execution_dir: P,
 ) -> AthenaResult<(bool, String)> {
     let tmp = run_captured_split(command, args, execution_dir)?;
     let message = format!("Stdout: {}\n\nStderr: {}", tmp.1, tmp.2);
@@ -33,7 +33,7 @@ pub fn run_captured(
 ///
 /// # Arguments
 /// - command: The command to run. E.g. "docker"
-/// - args: Any arguments to pass
+/// - args: Any arguments to pass. E.g. &["-C", "something"]
 /// - execution_dir: The directory you want the command executed in
 ///
 /// # Returns
@@ -41,12 +41,12 @@ pub fn run_captured(
 /// - bool: Did the command exit with code 0?
 /// - First String: stdout
 /// - Second String: strerr
-pub fn run_captured_split(
-    command: &str,
-    args: &[String],
-    execution_dir: &Path,
+pub fn run_captured_split<S: AsRef<str> + Display, P: AsRef<Path>, O: AsRef<OsStr>>(
+    command: S,
+    args: &[O],
+    execution_dir: P,
 ) -> AthenaResult<(bool, String, String)> {
-    let output = std::process::Command::new(command)
+    let output = std::process::Command::new(command.as_ref())
         .args(args)
         .current_dir(execution_dir)
         .output()
@@ -66,10 +66,14 @@ pub fn run_captured_split(
 ///
 /// # Arguments
 /// - command: The command to run. E.g. "docker"
-/// - args: Any arguments to pass
+/// - args: Any arguments to pass. E.g. &["-C", "something"]
 /// - execution_dir: The directory you want the command executed in
-pub fn run_interactive(command: &str, args: &[String], execution_dir: &Path) -> AthenaResult<()> {
-    std::process::Command::new(command)
+pub fn run_interactive<S: AsRef<str> + Display, P: AsRef<Path>, O: AsRef<OsStr>>(
+    command: S,
+    args: &[O],
+    execution_dir: P,
+) -> AthenaResult<()> {
+    std::process::Command::new(command.as_ref())
         .args(args)
         .current_dir(execution_dir)
         .status()
