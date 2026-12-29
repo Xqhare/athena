@@ -12,6 +12,9 @@ mod unix;
 #[cfg(unix)]
 pub use unix::*;
 
+mod command;
+pub use command::*;
+
 /// Represents the available Linux/Unix scheduling policies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SchedulerPolicy {
