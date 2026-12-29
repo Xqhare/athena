@@ -17,9 +17,14 @@ use crate::error::{AthenaError, AthenaResult};
 /// A tuple:
 /// - bool: Did the command exit with code 0?
 /// - String: stdout & stderr output combined
-pub fn run_captured<S: AsRef<str> + Display, P: AsRef<Path>, O: AsRef<OsStr>>(
+pub fn run_captured<
+    S: AsRef<str> + Display,
+    P: AsRef<Path>,
+    I: IntoIterator<Item = O>,
+    O: AsRef<OsStr>,
+>(
     command: S,
-    args: &[O],
+    args: I,
     execution_dir: P,
 ) -> AthenaResult<(bool, String)> {
     let tmp = run_captured_split(command, args, execution_dir)?;
@@ -41,9 +46,14 @@ pub fn run_captured<S: AsRef<str> + Display, P: AsRef<Path>, O: AsRef<OsStr>>(
 /// - bool: Did the command exit with code 0?
 /// - First String: stdout
 /// - Second String: strerr
-pub fn run_captured_split<S: AsRef<str> + Display, P: AsRef<Path>, O: AsRef<OsStr>>(
+pub fn run_captured_split<
+    S: AsRef<str> + Display,
+    P: AsRef<Path>,
+    I: IntoIterator<Item = O>,
+    O: AsRef<OsStr>,
+>(
     command: S,
-    args: &[O],
+    args: I,
     execution_dir: P,
 ) -> AthenaResult<(bool, String, String)> {
     let output = std::process::Command::new(command.as_ref())
@@ -68,9 +78,14 @@ pub fn run_captured_split<S: AsRef<str> + Display, P: AsRef<Path>, O: AsRef<OsSt
 /// - command: The command to run. E.g. "docker"
 /// - args: Any arguments to pass. E.g. &["-C", "something"]
 /// - execution_dir: The directory you want the command executed in
-pub fn run_interactive<S: AsRef<str> + Display, P: AsRef<Path>, O: AsRef<OsStr>>(
+pub fn run_interactive<
+    S: AsRef<str> + Display,
+    P: AsRef<Path>,
+    I: IntoIterator<Item = O>,
+    O: AsRef<OsStr>,
+>(
     command: S,
-    args: &[O],
+    args: I,
     execution_dir: P,
 ) -> AthenaResult<()> {
     std::process::Command::new(command.as_ref())
