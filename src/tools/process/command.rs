@@ -11,7 +11,7 @@ use crate::error::{AthenaError, AthenaResult};
 /// # Arguments
 /// - command: The command to run. E.g. "docker"
 /// - args: Any arguments to pass. E.g. &["-C", "something"]
-/// - execution_dir: The directory you want the command executed in
+/// - `execution_dir`: The directory you want the command executed in
 ///
 /// # Returns
 /// A tuple:
@@ -39,7 +39,7 @@ pub fn run_captured<
 /// # Arguments
 /// - command: The command to run. E.g. "docker"
 /// - args: Any arguments to pass. E.g. &["-C", "something"]
-/// - execution_dir: The directory you want the command executed in
+/// - `execution_dir`: The directory you want the command executed in
 ///
 /// # Returns
 /// A tuple:
@@ -60,7 +60,7 @@ pub fn run_captured_split<
         .args(args)
         .current_dir(execution_dir)
         .output()
-        .map_err(|e| AthenaError::IoError(e))
+        .map_err(AthenaError::IoError)
         .add_ctx(format!("Unable to execute command '{command}'!"))?;
     let out = String::from_utf8_lossy(&output.stdout).to_string();
     let err = String::from_utf8_lossy(&output.stderr).to_string();
@@ -77,7 +77,7 @@ pub fn run_captured_split<
 /// # Arguments
 /// - command: The command to run. E.g. "docker"
 /// - args: Any arguments to pass. E.g. &["-C", "something"]
-/// - execution_dir: The directory you want the command executed in
+/// - `execution_dir`: The directory you want the command executed in
 pub fn run_interactive<
     S: AsRef<str> + Display,
     P: AsRef<Path>,
@@ -92,7 +92,7 @@ pub fn run_interactive<
         .args(args)
         .current_dir(execution_dir)
         .status()
-        .map_err(|e| AthenaError::IoError(e))
+        .map_err(AthenaError::IoError)
         .add_ctx(format!("Unable to execute command '{command}'!"))?;
     Ok(())
 }
